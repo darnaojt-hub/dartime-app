@@ -243,7 +243,8 @@ body:not(.is-admin) .grid2{grid-template-columns:minmax(0,780px);justify-content
 @media (max-width:560px){.modes{border:0;gap:8px}.mode{border:1px solid var(--line2);border-radius:var(--r-md)}}
 .modehint{font:12px var(--font-mono);color:var(--muted);margin:0 0 14px}
 .stage{border-radius:var(--r-md);background:#000;border:1px solid var(--line2)}
-.stage::before,.stage::after{content:"";position:absolute;width:26px;height:26px;z-index:3;pointer-events:none;border:0 solid rgba(255,255,255,.85)}
+.stage::before,.stage::after{content:"";position:absolute;width:var(--bs,26px);height:var(--bs,26px);z-index:3;pointer-events:none;border:0 solid var(--bk,rgba(255,255,255,.85))}
+.scan{position:absolute;left:0;right:0;top:0;height:1px;background:var(--ok);opacity:0;z-index:2;pointer-events:none;box-shadow:0 0 8px var(--ok)}
 .stage::before{left:12px;top:12px;border-top-width:2px;border-left-width:2px}
 .stage::after{right:12px;bottom:12px;border-bottom-width:2px;border-right-width:2px}
 .stage .ph{color:#9aa0a4;font:12px/1.6 var(--font-mono);letter-spacing:.04em;text-transform:uppercase;white-space:normal;padding:16px 40px;text-wrap:balance}
@@ -287,6 +288,7 @@ table.log tbody tr.today{background:#15191b}
 }
 @media (prefers-reduced-motion:no-preference){.big,.chip{transition:background .15s,border-color .15s}}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 </head>
 <body>
 <div class="app">
@@ -324,7 +326,7 @@ table.log tbody tr.today{background:#15191b}
             <button class="mode" type="button" data-m="out" aria-pressed="false"><span><i class="dot"></i>Time out</span><small>PM departure</small></button>
           </div>
           <div class="modehint" id="modeHint"></div>
-          <div class="stage" id="stage">
+          <div class="stage" id="stage"><div class="scan" id="scan"></div>
             <video id="cam" playsinline muted autoplay></video>
             <canvas id="ov"></canvas>
             <div class="ph" id="camPh">Camera is off. Press Start camera and allow access.</div>
@@ -669,8 +671,8 @@ function dayStatus(d) {
 
 /* ---------- toast, modal ---------- */
 let toastTimer;
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3000); }
-function openModal(html, wide) { $('modalBox').className = 'box' + (wide ? ' wide' : ''); $('modalBox').innerHTML = html; $('modal').hidden = false; }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; fx.toast(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3000); }
+function openModal(html, wide) { $('modalBox').className = 'box' + (wide ? ' wide' : ''); $('modalBox').innerHTML = html; $('modal').hidden = false; fx.modal(); }
 function closeModal() { $('modal').hidden = true; $('modalBox').innerHTML = ''; }
 $('modal').addEventListener('click', e => { if (e.target === $('modal')) closeModal(); });
 
@@ -748,6 +750,7 @@ function renderBoard() {
   const cnt = {on:0, lunch:0, done:0, out:0};
   list.forEach(s => { const c = dayStatus(s.days[tk])[1]; if (c === 'on') cnt.on++; else if (c === 'lunch') cnt.lunch++; else if (c === 'done') cnt.done++; else cnt.out++; });
   $('tiles').innerHTML = '<div class="tile on"><b>' + cnt.on + '</b><span>Working</span></div><div class="tile lunch"><b>' + cnt.lunch + '</b><span>On lunch</span></div><div class="tile done"><b>' + cnt.done + '</b><span>Done</span></div><div class="tile"><b>' + cnt.out + '</b><span>Not in</span></div>';
+  fx.tiles(cnt);
   $('board').innerHTML = '<table class="board"><thead><tr><th>Student</th><th>Status</th><th>Last</th><th>Hours</th></tr></thead><tbody>' + list.map(s => {
     const d = s.days[tk] || {}, st = dayStatus(d), last = [...FIELDS].reverse().find(f => d[f]);
     return '<tr><td>' + (s.avatar ? '<img class="avs" src="' + s.avatar + '" alt="">' : '') + esc(s.name) + '</td><td><span class="st ' + st[1] + '">' + st[0] + '</span></td><td style="font-family:var(--font-mono)">' + (last ? f12(d[last]) : '') + '</td><td style="font-family:var(--font-mono)">' + (d.in ? fdur(calc(d, nowMin()).total) : '') + '</td></tr>';
@@ -877,10 +880,53 @@ function renderSettings() {
 }
 function renderDerived() { renderBoard(); renderMonthTotals(); if (tab === 'log') renderLog(); if (tab === 'dtr') renderDTR(); }
 function renderAll() { $('sampleBar').hidden = !DB.sample; renderSelects(); renderStudents(); renderSettings(); renderDerived(); renderManual(); applyLock(); }
+/* ---- GSAP motion (skipped when GSAP is missing or the person prefers reduced motion) ---- */
+const REDUCE = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const G = () => (window.gsap && !REDUCE) ? window.gsap : null;
+const fx = {
+  tv: [0, 0, 0, 0], scanT: null,
+  intro() {
+    const g = G(); if (!g) return;
+    const c = {clearProps:'all'}, tl = g.timeline({defaults:{ease:'power3.out'}});
+    tl.from('.app', {opacity:0, y:18, duration:.6, ...c})
+      .from('.gov span', {opacity:0, y:-6, stagger:.08, duration:.35, ...c}, '-=.3')
+      .from('.dt-logo', {opacity:0, scale:.94, transformOrigin:'0 50%', duration:.6, ...c}, '-=.2')
+      .from('.crest img', {opacity:0, y:8, stagger:.1, duration:.4, ...c}, '-=.4')
+      .from('.clockbox', {opacity:0, y:10, duration:.4, ...c}, '-=.3')
+      .from('.who', {opacity:0, duration:.3, ...c}, '-=.2')
+      .from('#view-punch .card', {opacity:0, y:16, stagger:.1, duration:.45, ...c}, '-=.2')
+      .from('.mode', {opacity:0, y:8, stagger:.05, duration:.3, ...c}, '-=.4');
+  },
+  tab(el) { const g = G(); if (g && el) g.fromTo(el, {opacity:0, y:10}, {opacity:1, y:0, duration:.3, ease:'power2.out', clearProps:'opacity,transform'}); },
+  pick(el) { const g = G(); if (g && el) g.fromTo(el, {scale:.96}, {scale:1, duration:.35, ease:'back.out(3)', clearProps:'transform'}); },
+  result(el, kind) {
+    const g = G(); if (!g) return;
+    g.fromTo(el, {opacity:0, y:14}, {opacity:1, y:0, duration:.4, ease:'power3.out', clearProps:'opacity,transform'});
+    const rn = el.querySelector('.rn'); if (rn) g.from(rn, {y:10, opacity:0, duration:.5, delay:.05, ease:'power3.out', clearProps:'all'});
+    const st = $('stage'); if (st) g.fromTo(st, {'--bk': kind === 'warn' ? '#ff9a7a' : '#4cd07d', '--bs':'42px'}, {'--bk':'rgba(255,255,255,.85)', '--bs':'26px', duration:1.2, ease:'power2.out'});
+  },
+  tiles(cnt) {
+    const g = G(), to = [cnt.on, cnt.lunch, cnt.done, cnt.out];
+    if (g && JSON.stringify(to) !== JSON.stringify(this.tv)) {
+      document.querySelectorAll('#tiles .tile b').forEach((b, i) => { const o = {v:this.tv[i] || 0}; b.textContent = Math.round(o.v); g.to(o, {v:to[i], duration:.7, ease:'power2.out', onUpdate() { b.textContent = Math.round(o.v); }}); });
+    }
+    this.tv = to;
+  },
+  scan(on) {
+    const g = G(), el = $('scan'); if (!g || !el) return;
+    if (this.scanT) { this.scanT.kill(); this.scanT = null; }
+    if (on) { g.set(el, {opacity:.7, top:'6%'}); this.scanT = g.to(el, {top:'94%', duration:2.2, ease:'sine.inOut', yoyo:true, repeat:-1}); }
+    else g.set(el, {opacity:0});
+  },
+  modal() { const g = G(); if (!g) return; g.fromTo('#modalBox', {opacity:0, y:14, scale:.97}, {opacity:1, y:0, scale:1, duration:.3, ease:'power3.out', clearProps:'all'}); },
+  toast(t) { const g = G(); if (g) g.fromTo(t, {opacity:0, y:12}, {opacity:1, y:0, duration:.25, ease:'power2.out', clearProps:'opacity,transform'}); }
+};
+requestAnimationFrame(() => fx.intro());
 function setTab(t) {
   tab = t;
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
   ['punch','log','dtr','students','settings'].forEach(v => { $('view-' + v).hidden = v !== t; });
+  fx.tab($('view-' + t));
   if (t === 'log') renderLog(); if (t === 'dtr') renderDTR(); renderMonthTotals();
 }
 async function goTab(t) { if (t !== 'punch' && locked()) { if (!await askLogin()) return; } setTab(t); }
@@ -948,11 +994,11 @@ async function startCamera() {
   setStatus('Loading face recognition…');
   try { await loadEngine(); }
   catch (e) { setStatus('Face recognition could not load. Check the internet connection, or see the README for offline files.', 'bad'); renderManual(); return; }
-  cam.running = true; setStatus(anyFaces() ? 'Looking for a face…' : 'No faces enrolled yet. Add a student first.');
+  cam.running = true; fx.scan(true); setStatus(anyFaces() ? 'Looking for a face…' : 'No faces enrolled yet. Add a student first.');
   loop();
 }
 function stopCamera() {
-  cam.running = false; cam.cand = null;
+  cam.running = false; cam.cand = null; fx.scan(false);
   if (cam.stream) cam.stream.getTracks().forEach(t => t.stop());
   cam.stream = null; cam.video.srcObject = null; clearOverlay();
   $('camPh').hidden = false; $('camStart').hidden = false; $('camStop').hidden = true; $('confirmBtn').hidden = true;
@@ -1015,6 +1061,7 @@ function showResult(s, text, photo, kind) {
   r.className = 'banner' + (kind === 'warn' ? ' warn' : '');
   const T = totals(s);
   r.innerHTML = '<div><div class="rn">' + esc(s.name) + '</div><div class="rs">' + esc(text) + '</div></div>';
+  fx.result(r, kind);
   r.hidden = false; clearTimeout(resultTimer); resultTimer = setTimeout(() => { r.hidden = true; }, (+C().pause || 5) * 1000);
 }
 async function punchFor(id, manual, desc) {
@@ -1212,7 +1259,7 @@ async function init() {
   $('lockBtn').onclick = () => { if (isAdmin) doLogout(); else askLogin(); };
 
   $('camStart').onclick = startCamera; $('camStop').onclick = stopCamera;
-  document.querySelectorAll('#modes .mode').forEach(b => { b.onclick = () => { mode = b.dataset.m; renderModes(); cam.cand = null; $('confirmBtn').hidden = true; }; });
+  document.querySelectorAll('#modes .mode').forEach(b => { b.onclick = () => { mode = b.dataset.m; fx.pick(b); renderModes(); cam.cand = null; $('confirmBtn').hidden = true; }; });
   renderModes();
   $('confirmBtn').onclick = () => { const id = $('confirmBtn').dataset.sid; $('confirmBtn').hidden = true; if (id) punchFor(id, false, cam.lastDesc); };
   $('manBtn').onclick = () => { const id = $('manSel').value; if (id) punchFor(id, true); };

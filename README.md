@@ -40,6 +40,7 @@ Admin → **Students**: type the details, tick the consent box and upload 3–5 
 
 ## Notes
 
+- Motion uses [GSAP](https://gsap.com) from the cdnjs CDN (page intro, tab changes, punch confirmation, camera scan line, counters). If the CDN is blocked the app works the same without animation. It is also skipped when the device is set to reduce motion.
 - Face models load from the internet (jsDelivr) when the page opens. For offline use run `sh download-models.sh` (or `download-models.ps1` on Windows) and redeploy.
 - The camera needs `https://` or `localhost`.
 - Faces are biometric data. Get each student's consent (Data Privacy Act, RA 10173) and delete them when the OJT ends.
